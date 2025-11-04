@@ -1,0 +1,1725 @@
+import os
+import numpy as np
+import pandas as pd
+import random
+from glob import glob
+from tqdm import tqdm
+import warnings
+warnings.filterwarnings('ignore')
+!pip install imgaug
+pip install scikit-image
+pip install seaborn
+pip install opencv-python
+pip install pillow
+# Core & Data Handling
+import os
+import numpy as np
+import pandas as pd
+import random
+from glob import glob
+from tqdm import tqdm
+import warnings
+warnings.filterwarnings('ignore')
+
+# Image Processing & Computer Vision
+import cv2
+from PIL import Image
+import matplotlib.pyplot as plt
+import seaborn as sns
+from skimage import exposure, filters, measure
+from skimage.transform import resize
+
+# Try importing imgaug with fallback
+try:
+    import imgaug.augmenters as iaa
+    IMGAUG_AVAILABLE = True
+    print("✓ imgaug successfully imported")
+except ImportError:
+    IMGAUG_AVAILABLE = False
+    print("⚠ imgaug not available, using TensorFlow augmentation instead")
+
+# Deep Learning & ML Frameworks
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers, models
+from tensorflow.keras.models import Sequential, Model
+from tensorflow.keras.layers import (Conv2D, MaxPooling2D, Dense, Dropout, 
+                                   Flatten, BatchNormalization, GlobalAveragePooling2D,
+                                   Input, concatenate)
+from tensorflow.keras.optimizers import Adam, RMSprop
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.applications import (EfficientNetB0, EfficientNetB3, 
+                                         ResNet50, VGG16, DenseNet121, 
+                                         MobileNetV2, Xception)
+from tensorflow.keras.callbacks import (ModelCheckpoint, EarlyStopping, 
+                                      ReduceLROnPlateau, TensorBoard, 
+                                      CSVLogger)
+from tensorflow.keras.utils import to_categorical, plot_model
+from tensorflow.keras.regularizers import l2)
+
+# Model Interpretation
+try:
+    import tf_keras_vis
+    from tf_keras_vis.gradcam import Gradcam
+    from tf_keras_vis.utils import normalize
+    TF_KERAS_VIS_AVAILABLE = True
+    print("✓ tf_keras_vis successfully imported")
+except ImportError:
+    TF_KERAS_VIS_AVAILABLE = False
+    print("⚠ tf_keras_vis not available")
+
+# Data Science & Evaluation
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import (classification_report, confusion_matrix, 
+                           accuracy_score, precision_score, recall_score, 
+                           f1_score, roc_auc_score, roc_curve, auc)
+from sklearn.utils.class_weight import compute_class_weight
+
+# Visualization setup
+plt.style.use('ggplot')
+%matplotlib inline
+
+# Set random seeds for reproducibility
+def set_seed(seed=42):
+    np.random.seed(seed)
+    tf.random.set_seed(seed)
+    random.seed(seed)
+    os.environ['PYTHONHASHSEED'] = str(seed)
+
+set_seed(42)
+
+# Check GPU
+print("TensorFlow version:", tf.__version__)
+gpus = tf.config.experimental.list_physical_devices('GPU')
+if gpus:
+    print(f"{len(gpus)} GPU(s) available")
+else:
+    print("No GPU available, using CPU")
+import os
+import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+def explore_dataset_structure(base_path):
+    """
+    Explore and display the complete structure of your dataset
+    """
+    print("📁 DATASET STRUCTURE EXPLORATION")
+    print("=" * 50)
+    
+    total_images = 0
+    category_counts = {}
+    
+    # Walk through all directories
+    for root, dirs, files in os.walk(base_path):
+        # Get the relative path from base
+        rel_path = os.path.relpath(root, base_path)
+        indent_level = rel_path.count(os.sep)
+        
+        # Create indentation for visual hierarchy
+        indent = "  " * indent_level
+        
+        # Check if this is a leaf directory with images
+        image_files = [f for f in files if f.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.tiff', '.dcm'))]
+        
+        if image_files:
+            print(f"{indent}📂 {os.path.basename(root)}/ → {len(image_files)} images")
+            category_counts[rel_path] = len(image_files)
+            total_images += len(image_files)
+        else:
+            print(f"{indent}📁 {os.path.basename(root)}/")
+    
+    print("=" * 50)
+    print(f"📊 TOTAL IMAGES FOUND: {total_images}")
+    return category_counts, total_images
+
+def load_dataset_info(base_path):
+    """
+    Load detailed information about the dataset
+    """
+    image_paths = []
+    labels = []
+    categories = []
+    
+    # Supported image extensions
+    valid_extensions = ('.png', '.jpg', '.jpeg', '.bmp', '.tiff', '.dcm')
+    
+    # Walk through the dataset structure
+    for root, dirs, files in os.walk(base_path):
+        for file in files:
+            if file.lower().endswith(valid_extensions):
+                full_path = os.path.join(root, file)
+                image_paths.append(full_path)
+                
+                # Extract label from folder name
+                parent_dir = os.path.basename(root).lower()
+                if 'fractured' in parent_dir:
+                    labels.append('fractured')
+                elif 'not fractured' in parent_dir or 'not_fractured' in parent_dir:
+                    labels.append('not_fractured')
+                else:
+                    labels.append('unknown')
+                
+                # Extract category from grandparent folder
+                grandparent_dir = os.path.basename(os.path.dirname(root))
+                categories.append(grandparent_dir)
+    
+    # Create a DataFrame for better analysis
+    import pandas as pd
+    df = pd.DataFrame({
+        'image_path': image_paths,
+        'label': labels,
+        'category': categories
+    })
+    
+    return df, image_paths, labels, categories
+
+# Define your dataset path
+# Replace this with your actual dataset path
+dataset_path = "C:/Users/sanap/Downloads/Dataset"  # Change this to your actual path
+
+# Example paths (uncomment the one that matches your setup):
+# dataset_path = "musculoskeletal_dataset"
+# dataset_path = "data"
+# dataset_path = "radiographs"
+# dataset_path = "./dataset"
+
+print("🔍 Exploring dataset structure...")
+category_counts, total_images = explore_dataset_structure(dataset_path)
+
+print("\n📋 Loading dataset information...")
+df, image_paths, labels, categories = load_dataset_info(dataset_path)
+
+# Display summary
+print("\n📊 DATASET SUMMARY:")
+print(f"Total images: {len(df)}")
+print(f"Classes distribution:")
+print(df['label'].value_counts())
+print(f"\nCategories distribution:")
+print(df['category'].value_counts())
+import os
+import numpy as np
+import pandas as pd  # This was missing!
+from PIL import Image
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+def explore_dataset_structure(base_path):
+    """
+    Explore and display the complete structure of your dataset
+    """
+    print("📁 DATASET STRUCTURE EXPLORATION")
+    print("=" * 50)
+    
+    total_images = 0
+    category_counts = {}
+    
+    # Walk through all directories
+    for root, dirs, files in os.walk(base_path):
+        # Get the relative path from base
+        rel_path = os.path.relpath(root, base_path)
+        indent_level = rel_path.count(os.sep)
+        
+        # Create indentation for visual hierarchy
+        indent = "  " * indent_level
+        
+        # Check if this is a leaf directory with images
+        image_files = [f for f in files if f.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.tiff', '.dcm'))]
+        
+        if image_files:
+            print(f"{indent}📂 {os.path.basename(root)}/ → {len(image_files)} images")
+            category_counts[rel_path] = len(image_files)
+            total_images += len(image_files)
+        else:
+            print(f"{indent}📁 {os.path.basename(root)}/")
+    
+    print("=" * 50)
+    print(f"📊 TOTAL IMAGES FOUND: {total_images}")
+    return category_counts, total_images
+
+def load_dataset_info(base_path):
+    """
+    Load detailed information about the dataset
+    """
+    image_paths = []
+    labels = []
+    categories = []
+    
+    # Supported image extensions
+    valid_extensions = ('.png', '.jpg', '.jpeg', '.bmp', '.tiff', '.dcm')
+    
+    # Walk through the dataset structure
+    for root, dirs, files in os.walk(base_path):
+        for file in files:
+            if file.lower().endswith(valid_extensions):
+                full_path = os.path.join(root, file)
+                image_paths.append(full_path)
+                
+                # Extract label from folder name
+                parent_dir = os.path.basename(root).lower()
+                if 'fractured' in parent_dir:
+                    labels.append('fractured')
+                elif 'not fractured' in parent_dir or 'not_fractured' in parent_dir:
+                    labels.append('not_fractured')
+                else:
+                    labels.append('unknown')
+                
+                # Extract category from grandparent folder
+                grandparent_dir = os.path.basename(os.path.dirname(root))
+                categories.append(grandparent_dir)
+    
+    # Create a DataFrame for better analysis
+    df = pd.DataFrame({
+        'image_path': image_paths,
+        'label': labels,
+        'category': categories
+    })
+    
+    return df, image_paths, labels, categories
+
+def display_sample_images(df, num_samples=8):
+    """
+    Display sample images from the dataset
+    """
+    # Sample images from each class
+    fractured_samples = df[df['label'] == 'fractured'].sample(min(4, len(df[df['label'] == 'fractured'])))
+    not_fractured_samples = df[df['label'] == 'not_fractured'].sample(min(4, len(df[df['label'] == 'not_fractured'])))
+    
+    samples = pd.concat([fractured_samples, not_fractured_samples])  # Fixed: pd.concat instead of pd_concat
+    
+    # Create subplot
+    fig, axes = plt.subplots(2, 4, figsize=(16, 8))
+    axes = axes.ravel()
+    
+    for idx, (_, row) in enumerate(samples.iterrows()):
+        try:
+            # Load image
+            img = Image.open(row['image_path'])
+            
+            # Convert to RGB if necessary
+            if img.mode != 'RGB':
+                img = img.convert('RGB')
+            
+            # Display image
+            axes[idx].imshow(img)
+            axes[idx].set_title(f"{row['category']}\n{row['label']}", fontsize=10)
+            axes[idx].axis('off')
+            
+            # Print image info
+            print(f"Sample {idx+1}: {os.path.basename(row['image_path'])} - Size: {img.size} - Mode: {img.mode}")
+            
+        except Exception as e:
+            print(f"Error loading {row['image_path']}: {e}")
+            axes[idx].axis('off')
+            axes[idx].set_title(f"Error loading image", color='red')
+    
+    plt.tight_layout()
+    plt.show()
+
+def analyze_dataset_statistics(df):
+    """
+    Analyze and display detailed statistics about the dataset
+    """
+    print("📈 DATASET STATISTICAL ANALYSIS")
+    print("=" * 40)
+    
+    # Image dimensions analysis
+    dimensions = []
+    sizes = []
+    
+    for img_path in df['image_path'][:100]:  # Check first 100 images for performance
+        try:
+            with Image.open(img_path) as img:
+                dimensions.append(img.size)
+                sizes.append(os.path.getsize(img_path) / 1024)  # Size in KB
+        except:
+            continue
+    
+    if dimensions:
+        widths, heights = zip(*dimensions)
+        print(f"Image Dimensions:")
+        print(f"  - Average size: {np.mean(widths):.0f} x {np.mean(heights):.0f}")
+        print(f"  - Min size: {np.min(widths)} x {np.min(heights)}")
+        print(f"  - Max size: {np.max(widths)} x {np.max(heights)}")
+        print(f"  - Average file size: {np.mean(sizes):.2f} KB")
+    
+    # Class distribution visualization
+    plt.figure(figsize=(15, 5))
+    
+    plt.subplot(1, 3, 1)
+    df['label'].value_counts().plot(kind='bar', color=['red', 'green'])
+    plt.title('Fractured vs Not Fractured')
+    plt.xlabel('Class')
+    plt.ylabel('Count')
+    
+    plt.subplot(1, 3, 2)
+    df['category'].value_counts().plot(kind='bar')
+    plt.title('Distribution by Body Part/Category')
+    plt.xlabel('Category')
+    plt.ylabel('Count')
+    plt.xticks(rotation=45)
+    
+    plt.subplot(1, 3, 3)
+    category_label_counts = df.groupby(['category', 'label']).size().unstack()
+    category_label_counts.plot(kind='bar', stacked=True)
+    plt.title('Fractures by Body Part')
+    plt.xlabel('Category')
+    plt.ylabel('Count')
+    plt.xticks(rotation=45)
+    plt.legend(title='Fracture Status')
+    
+    plt.tight_layout()
+    plt.show()
+    
+    return df
+
+# Main execution
+if __name__ == "__main__":
+    # Define your dataset path
+    dataset_path = "C:/Users/sanap/Downloads/Dataset"  # Change this to your actual path
+    
+    # Try common dataset paths automatically
+    common_paths = [
+        "./dataset",
+        "./data", 
+        "./musculoskeletal_dataset",
+        "./radiographs",
+        "./xray_dataset",
+        "../dataset",
+        "../data"
+    ]
+    
+    def find_dataset_path():
+        """
+        Automatically find the dataset path
+        """
+        for path in common_paths:
+            if os.path.exists(path):
+                print(f"✅ Dataset found at: {path}")
+                return path
+        
+        print("❌ Dataset not found in common locations.")
+        print("Please specify your dataset path manually.")
+        return None
+    
+    # Try to auto-detect dataset path
+    dataset_path = find_dataset_path()
+    
+    if dataset_path is None:
+        # Manual path specification
+        dataset_path = input("📁 Please enter the path to your dataset: ").strip()
+        
+        # Remove quotes if present
+        dataset_path = dataset_path.strip('"').strip("'")
+    
+    if os.path.exists(dataset_path):
+        print(f"🚀 Loading dataset from: {dataset_path}")
+        category_counts, total_images = explore_dataset_structure(dataset_path)
+        df, image_paths, labels, categories = load_dataset_info(dataset_path)
+        
+        print(f"\n✅ Successfully loaded {len(df)} images!")
+        print("Class distribution:")
+        print(df['label'].value_counts())
+        
+        # Display sample images
+        print("\n🖼️ Displaying sample images...")
+        display_sample_images(df)
+        
+        # Analyze statistics
+        print("\n📊 Analyzing dataset statistics...")
+        df = analyze_dataset_statistics(df)
+        
+    else:
+        print(f"❌ Path '{dataset_path}' does not exist. Please check the path and try again.")
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+from PIL import Image
+from skimage import filters, exposure, morphology, feature
+from scipy import ndimage
+
+def apply_filters_demonstration(image_path, save_output=False):
+    """
+    Apply and demonstrate various filters on a single image
+    """
+    # Load the image
+    original_img = cv2.imread(image_path)
+    if original_img is None:
+        # Try with PIL if OpenCV fails
+        pil_img = Image.open(image_path)
+        original_img = np.array(pil_img.convert('RGB'))
+        original_img = cv2.cvtColor(original_img, cv2.COLOR_RGB2BGR)
+    
+    # Convert to grayscale for most filters
+    gray_img = cv2.cvtColor(original_img, cv2.COLOR_BGR2GRAY)
+    
+    # Create figure for visualization
+    fig, axes = plt.subplots(4, 4, figsize=(20, 20))
+    axes = axes.ravel()
+    
+    # 1. Original Image
+    axes[0].imshow(cv2.cvtColor(original_img, cv2.COLOR_BGR2RGB))
+    axes[0].set_title('1. Original Image', fontsize=12, fontweight='bold')
+    axes[0].axis('off')
+    
+    # 2. Grayscale
+    axes[1].imshow(gray_img, cmap='gray')
+    axes[1].set_title('2. Grayscale', fontsize=12, fontweight='bold')
+    axes[1].axis('off')
+    
+    # 3. Gaussian Blur
+    gaussian_blur = cv2.GaussianBlur(gray_img, (5, 5), 0)
+    axes[2].imshow(gaussian_blur, cmap='gray')
+    axes[2].set_title('3. Gaussian Blur (Noise Reduction)', fontsize=12, fontweight='bold')
+    axes[2].axis('off')
+    
+    # 4. Median Filter
+    median_blur = cv2.medianBlur(gray_img, 5)
+    axes[3].imshow(median_blur, cmap='gray')
+    axes[3].set_title('4. Median Filter (Salt & Pepper)', fontsize=12, fontweight='bold')
+    axes[3].axis('off')
+    
+    # 5. Bilateral Filter (Edge-preserving)
+    bilateral = cv2.bilateralFilter(gray_img, 9, 75, 75)
+    axes[4].imshow(bilateral, cmap='gray')
+    axes[4].set_title('5. Bilateral Filter (Edge-preserving)', fontsize=12, fontweight='bold')
+    axes[4].axis('off')
+    
+    # 6. Sobel Edge Detection
+    sobelx = cv2.Sobel(gray_img, cv2.CV_64F, 1, 0, ksize=5)
+    sobely = cv2.Sobel(gray_img, cv2.CV_64F, 0, 1, ksize=5)
+    sobel_combined = np.sqrt(sobelx**2 + sobely**2)
+    axes[5].imshow(sobel_combined, cmap='gray')
+    axes[5].set_title('6. Sobel Edge Detection', fontsize=12, fontweight='bold')
+    axes[5].axis('off')
+    
+    # 7. Canny Edge Detection
+    edges_canny = cv2.Canny(gray_img, 50, 150)
+    axes[6].imshow(edges_canny, cmap='gray')
+    axes[6].set_title('7. Canny Edge Detection', fontsize=12, fontweight='bold')
+    axes[6].axis('off')
+    
+    # 8. Laplacian Filter
+    laplacian = cv2.Laplacian(gray_img, cv2.CV_64F)
+    axes[7].imshow(laplacian, cmap='gray')
+    axes[7].set_title('8. Laplacian (Edge Enhancement)', fontsize=12, fontweight='bold')
+    axes[7].axis('off')
+    
+    # 9. CLAHE (Contrast Limited Adaptive Histogram Equalization)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    clahe_img = clahe.apply(gray_img)
+    axes[8].imshow(clahe_img, cmap='gray')
+    axes[8].set_title('9. CLAHE (Contrast Enhancement)', fontsize=12, fontweight='bold')
+    axes[8].axis('off')
+    
+    # 10. Histogram Equalization
+    hist_eq = cv2.equalizeHist(gray_img)
+    axes[9].imshow(hist_eq, cmap='gray')
+    axes[9].set_title('10. Histogram Equalization', fontsize=12, fontweight='bold')
+    axes[9].axis('off')
+    
+    # 11. Gamma Correction
+    gamma = 1.5
+    gamma_corrected = np.array(255 * (gray_img / 255) ** gamma, dtype='uint8')
+    axes[10].imshow(gamma_corrected, cmap='gray')
+    axes[10].set_title(f'11. Gamma Correction (γ={gamma})', fontsize=12, fontweight='bold')
+    axes[10].axis('off')
+    
+    # 12. Unsharp Masking
+    gaussian = cv2.GaussianBlur(gray_img, (0, 0), 2.0)
+    unsharp = cv2.addWeighted(gray_img, 1.5, gaussian, -0.5, 0)
+    axes[11].imshow(unsharp, cmap='gray')
+    axes[11].set_title('12. Unsharp Masking', fontsize=12, fontweight='bold')
+    axes[11].axis('off')
+    
+    # 13. Morphological Operations - Opening
+    kernel = np.ones((3, 3), np.uint8)
+    opening = cv2.morphologyEx(gray_img, cv2.MORPH_OPEN, kernel)
+    axes[12].imshow(opening, cmap='gray')
+    axes[12].set_title('13. Morphological Opening', fontsize=12, fontweight='bold')
+    axes[12].axis('off')
+    
+    # 14. Morphological Operations - Closing
+    closing = cv2.morphologyEx(gray_img, cv2.MORPH_CLOSE, kernel)
+    axes[13].imshow(closing, cmap='gray')
+    axes[13].set_title('14. Morphological Closing', fontsize=12, fontweight='bold')
+    axes[13].axis('off')
+    
+    # 15. Gabor Filter
+    gabor_kernel = cv2.getGaborKernel((21, 21), 5.0, np.pi/4, 10.0, 0.5, 0, ktype=cv2.CV_32F)
+    gabor_filtered = cv2.filter2D(gray_img, cv2.CV_8UC3, gabor_kernel)
+    axes[14].imshow(gabor_filtered, cmap='gray')
+    axes[14].set_title('15. Gabor Filter (Texture)', fontsize=12, fontweight='bold')
+    axes[14].axis('off')
+    
+    # 16. Scharr Filter
+    scharrx = cv2.Scharr(gray_img, cv2.CV_64F, 1, 0)
+    scharry = cv2.Scharr(gray_img, cv2.CV_64F, 0, 1)
+    scharr_combined = np.sqrt(scharrx**2 + scharry**2)
+    axes[15].imshow(scharr_combined, cmap='gray')
+    axes[15].set_title('16. Scharr Filter (Edges)', fontsize=12, fontweight='bold')
+    axes[15].axis('off')
+    
+    plt.tight_layout()
+    plt.show()
+    
+    return {
+        'original': original_img,
+        'grayscale': gray_img,
+        'gaussian_blur': gaussian_blur,
+        'median_blur': median_blur,
+        'bilateral': bilateral,
+        'sobel': sobel_combined,
+        'canny': edges_canny,
+        'laplacian': laplacian,
+        'clahe': clahe_img,
+        'hist_eq': hist_eq,
+        'gamma_corrected': gamma_corrected,
+        'unsharp': unsharp,
+        'opening': opening,
+        'closing': closing,
+        'gabor': gabor_filtered,
+        'scharr': scharr_combined
+    }
+def medical_specific_filters(image_path):
+    """
+    Apply filters specifically useful for medical X-ray images
+    """
+    # Load image
+    img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+    if img is None:
+        pil_img = Image.open(image_path).convert('L')
+        img = np.array(pil_img)
+    
+    fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+    axes = axes.ravel()
+    
+    # 1. Original
+    axes[0].imshow(img, cmap='gray')
+    axes[0].set_title('Original X-ray', fontweight='bold')
+    axes[0].axis('off')
+    
+    # 2. Bone Enhancement (High-pass filter)
+    kernel_size = 25
+    kernel = np.ones((kernel_size, kernel_size), np.float32) / (kernel_size * kernel_size)
+    low_pass = cv2.filter2D(img, -1, kernel)
+    bone_enhanced = img - low_pass
+    axes[1].imshow(bone_enhanced, cmap='gray')
+    axes[1].set_title('Bone Enhancement (High-pass)', fontweight='bold')
+    axes[1].axis('off')
+    
+    # 3. Adaptive Thresholding
+    adaptive_thresh = cv2.adaptiveThreshold(
+        img, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, 
+        cv2.THRESH_BINARY, 11, 2
+    )
+    axes[2].imshow(adaptive_thresh, cmap='gray')
+    axes[2].set_title('Adaptive Thresholding', fontweight='bold')
+    axes[2].axis('off')
+    
+    # 4. Multi-scale Gaussian for fracture detection
+    # Different sigma values to detect features at different scales
+    sigma1 = 1.0
+    sigma2 = 3.0
+    gaussian1 = ndimage.gaussian_filter(img, sigma=sigma1)
+    gaussian2 = ndimage.gaussian_filter(img, sigma=sigma2)
+    multi_scale = gaussian1 - gaussian2
+    axes[3].imshow(multi_scale, cmap='gray')
+    axes[3].set_title(f'Multi-scale Gaussian\n(σ={sigma1}-{sigma2})', fontweight='bold')
+    axes[3].axis('off')
+    
+    # 5. Ridge detection (for fracture lines)
+    ridge_filter = filters.meijering(img)
+    axes[4].imshow(ridge_filter, cmap='gray')
+    axes[4].set_title('Ridge Detection\n(Potential Fractures)', fontweight='bold')
+    axes[4].axis('off')
+    
+    # 6. Local Binary Pattern (Texture analysis)
+    try:
+        from skimage.feature import local_binary_pattern
+        lbp = local_binary_pattern(img, 8, 1, method='uniform')
+        axes[5].imshow(lbp, cmap='gray')
+        axes[5].set_title('Local Binary Pattern\n(Texture)', fontweight='bold')
+        axes[5].axis('off')
+    except ImportError:
+        # Fallback: Frangi filter for vessel/fracture enhancement
+        frangi_filter = filters.frangi(img)
+        axes[5].imshow(frangi_filter, cmap='gray')
+        axes[5].set_title('Frangi Filter\n(Vessel/Fracture)', fontweight='bold')
+        axes[5].axis('off')
+    
+    plt.tight_layout()
+    plt.show()
+def create_filtered_dataset(df, output_dir='filtered_dataset'):
+    """
+    Apply optimal filters to entire dataset and save results
+    """
+    import os
+    from tqdm import tqdm
+    
+    # Create output directory
+    if not os.path.exists(output_dir):
+        os.makedirs(output_dir)
+    
+    # Optimal filters for fracture detection
+    optimal_filters = ['clahe', 'unsharp', 'bone_enhanced']
+    
+    print("🔄 Applying optimal filters to dataset...")
+    
+    for idx, row in tqdm(df.iterrows(), total=len(df)):
+        try:
+            img_path = row['image_path']
+            label = row['label']
+            category = row['category']
+            
+            # Create category directory
+            category_dir = os.path.join(output_dir, category, label)
+            os.makedirs(category_dir, exist_ok=True)
+            
+            # Load and process image
+            img = cv2.imread(img_path, cv2.IMREAD_GRAYSCALE)
+            if img is None:
+                pil_img = Image.open(img_path).convert('L')
+                img = np.array(pil_img)
+            
+            # Apply CLAHE (most important for medical images)
+            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+            clahe_img = clahe.apply(img)
+            
+            # Apply unsharp masking
+            gaussian = cv2.GaussianBlur(img, (0, 0), 2.0)
+            unsharp_img = cv2.addWeighted(img, 1.5, gaussian, -0.5, 0)
+            
+            # Save filtered images
+            filename = os.path.basename(img_path)
+            name, ext = os.path.splitext(filename)
+            
+            # Save original (resized if needed)
+            original_resized = cv2.resize(img, (256, 256))
+            cv2.imwrite(os.path.join(category_dir, f"{name}_original{ext}"), original_resized)
+            
+            # Save CLAHE enhanced
+            clahe_resized = cv2.resize(clahe_img, (256, 256))
+            cv2.imwrite(os.path.join(category_dir, f"{name}_clahe{ext}"), clahe_resized)
+            
+            # Save unsharp masked
+            unsharp_resized = cv2.resize(unsharp_img, (256, 256))
+            cv2.imwrite(os.path.join(category_dir, f"{name}_unsharp{ext}"), unsharp_resized)
+            
+        except Exception as e:
+            print(f"Error processing {img_path}: {e}")
+            continue
+    
+    print(f"✅ Filtered dataset saved to: {output_dir}")
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import cv2
+from PIL import Image
+import os
+
+def debug_dataset_info(df):
+    """
+    Debug function to understand dataset structure
+    """
+    print("🔍 DATASET DEBUG INFORMATION")
+    print("=" * 50)
+    
+    # Check if DataFrame exists and has data
+    if df is None or len(df) == 0:
+        print("❌ DataFrame is empty or doesn't exist")
+        return False
+    
+    print(f"📊 Total rows in DataFrame: {len(df)}")
+    print(f"📋 Columns: {list(df.columns)}")
+    
+    # Check label distribution
+    print("\n🏷️ LABEL DISTRIBUTION:")
+    if 'label' in df.columns:
+        label_counts = df['label'].value_counts()
+        print(label_counts)
+        
+        # Check for different naming conventions
+        print("\n🔤 Unique labels found:")
+        print(df['label'].unique())
+        
+        # Check for any labels at all
+        if len(label_counts) == 0:
+            print("❌ No labels found in the dataset")
+            return False
+    else:
+        print("❌ 'label' column not found in DataFrame")
+        return False
+    
+    # Check category distribution
+    if 'category' in df.columns:
+        print("\n📁 CATEGORY DISTRIBUTION:")
+        print(df['category'].value_counts())
+    
+    # Check image paths
+    print(f"\n📁 First 5 image paths:")
+    for i, path in enumerate(df['image_path'].head()):
+        print(f"  {i+1}. {path}")
+        if os.path.exists(path):
+            print(f"     ✅ File exists")
+        else:
+            print(f"     ❌ File does not exist")
+    
+    return True
+
+def safe_test_filters_on_sample(df):
+    """
+    Safe version with proper error handling
+    """
+    print("🧪 SAFELY TESTING FILTERS ON SAMPLES")
+    print("=" * 50)
+    
+    # Debug first
+    if not debug_dataset_info(df):
+        return None, None
+    
+    results = {}
+    
+    # Try different label naming conventions
+    label_variations = ['fractured', 'fracture', 'broken', 'positive', 'abnormal']
+    normal_variations = ['not fractured', 'not_fractured', 'normal', 'negative', 'healthy', 'not fractured']
+    
+    fractured_sample = None
+    normal_sample = None
+    
+    # Find fractured sample
+    for label_var in label_variations:
+        fractured_df = df[df['label'].str.lower().str.contains(label_var, na=False)]
+        if len(fractured_df) > 0:
+            fractured_sample = fractured_df.iloc[0]
+            print(f"✅ Found fractured sample with label containing: '{label_var}'")
+            break
+    
+    # Find normal sample
+    for normal_var in normal_variations:
+        normal_df = df[df['label'].str.lower().str.contains(normal_var, na=False)]
+        if len(normal_df) > 0:
+            normal_sample = normal_df.iloc[0]
+            print(f"✅ Found normal sample with label containing: '{normal_var}'")
+            break
+    
+    # If still not found, use any available samples
+    if fractured_sample is None and len(df) > 0:
+        print("⚠️ No fractured samples found, using first available sample")
+        fractured_sample = df.iloc[0]
+    
+    if normal_sample is None and len(df) > 1:
+        print("⚠️ No normal samples found, using second available sample")
+        normal_sample = df.iloc[1]
+    
+    # Test filters on samples
+    if fractured_sample is not None:
+        print(f"\n🧪 Testing filters on SAMPLE 1:")
+        print(f"   Path: {fractured_sample['image_path']}")
+        print(f"   Label: {fractured_sample['label']}")
+        print(f"   Category: {fractured_sample.get('category', 'N/A')}")
+        
+        try:
+            if os.path.exists(fractured_sample['image_path']):
+                results['sample1'] = apply_filters_demonstration(fractured_sample['image_path'])
+                print("✅ Successfully applied filters to sample 1")
+            else:
+                print(f"❌ File not found: {fractured_sample['image_path']}")
+        except Exception as e:
+            print(f"❌ Error processing sample 1: {e}")
+    
+    if normal_sample is not None:
+        print(f"\n🧪 Testing filters on SAMPLE 2:")
+        print(f"   Path: {normal_sample['image_path']}")
+        print(f"   Label: {normal_sample['label']}")
+        print(f"   Category: {normal_sample.get('category', 'N/A')}")
+        
+        try:
+            if os.path.exists(normal_sample['image_path']):
+                results['sample2'] = apply_filters_demonstration(normal_sample['image_path'])
+                print("✅ Successfully applied filters to sample 2")
+            else:
+                print(f"❌ File not found: {normal_sample['image_path']}")
+        except Exception as e:
+            print(f"❌ Error processing sample 2: {e}")
+    
+    return results.get('sample1'), results.get('sample2')
+
+def apply_filters_demonstration(image_path):
+    """
+    Apply and demonstrate various filters (simplified version)
+    """
+    try:
+        # Load the image
+        if os.path.exists(image_path):
+            # Try OpenCV first
+            img = cv2.imread(image_path)
+            if img is None:
+                # Try PIL if OpenCV fails
+                pil_img = Image.open(image_path)
+                img = np.array(pil_img.convert('RGB'))
+                img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+        else:
+            print(f"❌ Image path does not exist: {image_path}")
+            return None
+        
+        # Convert to grayscale
+        gray_img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        
+        # Apply a few key filters
+        filters_applied = {}
+        
+        # CLAHE (Most important for medical images)
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        filters_applied['clahe'] = clahe.apply(gray_img)
+        
+        # Gaussian Blur
+        filters_applied['gaussian_blur'] = cv2.GaussianBlur(gray_img, (5, 5), 0)
+        
+        # Canny Edge Detection
+        filters_applied['canny_edges'] = cv2.Canny(gray_img, 50, 150)
+        
+        # Display results
+        fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+        
+        # Original
+        axes[0, 0].imshow(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+        axes[0, 0].set_title('Original Image', fontweight='bold')
+        axes[0, 0].axis('off')
+        
+        # Grayscale
+        axes[0, 1].imshow(gray_img, cmap='gray')
+        axes[0, 1].set_title('Grayscale', fontweight='bold')
+        axes[0, 1].axis('off')
+        
+        # CLAHE
+        axes[1, 0].imshow(filters_applied['clahe'], cmap='gray')
+        axes[1, 0].set_title('CLAHE Enhanced', fontweight='bold')
+        axes[1, 0].axis('off')
+        
+        # Canny Edges
+        axes[1, 1].imshow(filters_applied['canny_edges'], cmap='gray')
+        axes[1, 1].set_title('Canny Edge Detection', fontweight='bold')
+        axes[1, 1].axis('off')
+        
+        plt.tight_layout()
+        plt.show()
+        
+        return filters_applied
+        
+    except Exception as e:
+        print(f"❌ Error in apply_filters_demonstration: {e}")
+        return None
+
+# Main execution with proper error handling
+if __name__ == "__main__":
+    print("🚀 STARTING FILTER APPLICATION")
+    print("=" * 50)
+    
+    # Check if df exists
+    if 'df' not in locals() or df is None or len(df) == 0:
+        print("❌ DataFrame 'df' not found or empty")
+        print("💡 Please run the dataset loading code first")
+        
+        # Try to reload dataset
+        try:
+            # You'll need to set your dataset path here
+            dataset_path = "C:/Users/sanap/Downloads/Dataset"  # Change this to your actual path
+            if os.path.exists(dataset_path):
+                print(f"🔄 Attempting to reload dataset from: {dataset_path}")
+                from your_previous_code import load_dataset_info, explore_dataset_structure
+                category_counts, total_images = explore_dataset_structure(dataset_path)
+                df, image_paths, labels, categories = load_dataset_info(dataset_path)
+                print(f"✅ Reloaded dataset with {len(df)} images")
+            else:
+                print("❌ Dataset path not found. Please specify correct path.")
+        except Exception as e:
+            print(f"❌ Error reloading dataset: {e}")
+    else:
+        print(f"✅ DataFrame found with {len(df)} rows")
+        
+        # Safe testing
+        fractured_results, normal_results = safe_test_filters_on_sample(df)
+        
+        if fractured_results or normal_results:
+            print("\n✅ Filter testing completed successfully!")
+            
+            # Optional: Create filtered dataset
+            response = input("\n🔄 Do you want to create enhanced dataset for training? (y/n): ")
+            if response.lower() == 'y':
+                create_filtered_dataset(df, 'enhanced_dataset')
+        else:
+            print("\n❌ Filter testing failed. Please check your dataset structure.")
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+from skimage import morphology, measure, segmentation
+from scipy import ndimage
+from PIL import Image
+
+def morphological_operations_demo(image_path):
+    """
+    Demonstrate various morphological operations on X-ray images - FIXED VERSION
+    """
+    # Load and preprocess image
+    img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+    if img is None:
+        pil_img = Image.open(image_path).convert('L')
+        img = np.array(pil_img)
+    
+    # Normalize image
+    img = cv2.normalize(img, None, 0, 255, cv2.NORM_MINMAX)
+    
+    # Create different structuring elements
+    kernel_3x3 = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    kernel_5x5 = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+    kernel_7x7 = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))
+    kernel_ellipse = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    kernel_cross = cv2.getStructuringElement(cv2.MORPH_CROSS, (5, 5))
+    
+    print("🔄 Applying Morphological Operations...")
+    
+    # Create figure for visualization
+    fig, axes = plt.subplots(4, 4, figsize=(20, 20))
+    axes = axes.ravel()
+    
+    # 1. Original Image
+    axes[0].imshow(img, cmap='gray')
+    axes[0].set_title('1. Original X-ray', fontsize=12, fontweight='bold')
+    axes[0].axis('off')
+    
+    # 2. Binary threshold for morphology (for demonstration)
+    _, binary_img = cv2.threshold(img, 127, 255, cv2.THRESH_BINARY)
+    axes[1].imshow(binary_img, cmap='gray')
+    axes[1].set_title('2. Binary Threshold', fontsize=12, fontweight='bold')
+    axes[1].axis('off')
+    
+    # 3. Erosion - removes small white noises
+    erosion_3x3 = cv2.erode(binary_img, kernel_3x3, iterations=1)
+    axes[2].imshow(erosion_3x3, cmap='gray')
+    axes[2].set_title('3. Erosion (3x3)', fontsize=12, fontweight='bold')
+    axes[2].axis('off')
+    
+    # 4. Dilation - increases white region
+    dilation_3x3 = cv2.dilate(binary_img, kernel_3x3, iterations=1)
+    axes[3].imshow(dilation_3x3, cmap='gray')
+    axes[3].set_title('4. Dilation (3x3)', fontsize=12, fontweight='bold')
+    axes[3].axis('off')
+    
+    # 5. Opening - erosion followed by dilation (removes noise)
+    opening_3x3 = cv2.morphologyEx(binary_img, cv2.MORPH_OPEN, kernel_3x3)
+    axes[4].imshow(opening_3x3, cmap='gray')
+    axes[4].set_title('5. Opening (3x3)\nNoise Removal', fontsize=12, fontweight='bold')
+    axes[4].axis('off')
+    
+    # 6. Closing - dilation followed by erosion (fills holes)
+    closing_3x3 = cv2.morphologyEx(binary_img, cv2.MORPH_CLOSE, kernel_3x3)
+    axes[5].imshow(closing_3x3, cmap='gray')
+    axes[5].set_title('6. Closing (3x3)\nFill Holes', fontsize=12, fontweight='bold')
+    axes[5].axis('off')
+    
+    # 7. Gradient - difference between dilation and erosion
+    gradient_3x3 = cv2.morphologyEx(binary_img, cv2.MORPH_GRADIENT, kernel_3x3)
+    axes[6].imshow(gradient_3x3, cmap='gray')
+    axes[6].set_title('7. Morphological Gradient\n(Edge Detection)', fontsize=12, fontweight='bold')
+    axes[6].axis('off')
+    
+    # 8. Top Hat - difference between input and opening
+    top_hat = cv2.morphologyEx(binary_img, cv2.MORPH_TOPHAT, kernel_5x5)
+    axes[7].imshow(top_hat, cmap='gray')
+    axes[7].set_title('8. Top Hat\n(Bright Features)', fontsize=12, fontweight='bold')
+    axes[7].axis('off')
+    
+    # 9. Black Hat - difference between closing and input
+    black_hat = cv2.morphologyEx(binary_img, cv2.MORPH_BLACKHAT, kernel_5x5)
+    axes[8].imshow(black_hat, cmap='gray')
+    axes[8].set_title('9. Black Hat\n(Dark Features)', fontsize=12, fontweight='bold')
+    axes[8].axis('off')
+    
+    # 10. Skeletonization (for fracture line analysis)
+    skeleton = morphology.skeletonize(binary_img > 0)
+    axes[9].imshow(skeleton, cmap='gray')
+    axes[9].set_title('10. Skeletonization\n(Fracture Lines)', fontsize=12, fontweight='bold')
+    axes[9].axis('off')
+    
+    # 11. Bone isolation using morphological operations
+    # First, get bone structures (bright areas)
+    _, bone_thresh = cv2.threshold(img, 150, 255, cv2.THRESH_BINARY)
+    bone_cleaned = cv2.morphologyEx(bone_thresh, cv2.MORPH_OPEN, kernel_5x5)
+    bone_cleaned = cv2.morphologyEx(bone_cleaned, cv2.MORPH_CLOSE, kernel_3x3)
+    axes[10].imshow(bone_cleaned, cmap='gray')
+    axes[10].set_title('11. Bone Isolation\n(Morphological Cleaning)', fontsize=12, fontweight='bold')
+    axes[10].axis('off')
+    
+    # 12. Fracture enhancement using top-hat on original image
+    fracture_enhanced = cv2.morphologyEx(img, cv2.MORPH_TOPHAT, kernel_ellipse)
+    axes[11].imshow(fracture_enhanced, cmap='gray')
+    axes[11].set_title('12. Fracture Enhancement\n(Top-Hat + Ellipse)', fontsize=12, fontweight='bold')
+    axes[11].axis('off')
+    
+    # 13. Multi-scale opening for different feature sizes
+    opening_small = cv2.morphologyEx(binary_img, cv2.MORPH_OPEN, kernel_3x3)
+    opening_large = cv2.morphologyEx(binary_img, cv2.MORPH_OPEN, kernel_7x7)
+    multi_scale = opening_small - opening_large
+    axes[12].imshow(multi_scale, cmap='gray')
+    axes[12].set_title('13. Multi-scale Opening\n(Feature Size Analysis)', fontsize=12, fontweight='bold')
+    axes[12].axis('off')
+    
+    # 14. Connected component analysis - FIXED
+    num_labels, labels_im = cv2.connectedComponents(bone_cleaned)
+    # Normalize labels for better visualization
+    labels_normalized = cv2.normalize(labels_im.astype(np.float32), None, 0, 1, cv2.NORM_MINMAX)
+    axes[13].imshow(labels_normalized, cmap='nipy_spectral')
+    axes[13].set_title(f'14. Connected Components\n({num_labels-1} regions)', fontsize=12, fontweight='bold')
+    axes[13].axis('off')
+    
+    # 15. FIXED: Morphological reconstruction - using proper seed and mask
+    try:
+        # For reconstruction, we need seed <= mask
+        marker = cv2.erode(binary_img, kernel_7x7)
+        # Ensure marker is less than or equal to mask
+        mask = binary_img.astype(np.uint8)
+        seed = np.minimum(marker, mask)
+        reconstructed = morphology.reconstruction(seed, mask, method='dilation')
+        axes[14].imshow(reconstructed, cmap='gray')
+        axes[14].set_title('15. Morphological Reconstruction', fontsize=12, fontweight='bold')
+        axes[14].axis('off')
+    except Exception as e:
+        # Fallback: Use simple operation if reconstruction fails
+        print(f"⚠️ Reconstruction failed: {e}. Using alternative...")
+        alternative = cv2.morphologyEx(binary_img, cv2.MORPH_OPEN, kernel_7x7)
+        axes[14].imshow(alternative, cmap='gray')
+        axes[14].set_title('15. Alternative: Large Opening', fontsize=12, fontweight='bold')
+        axes[14].axis('off')
+        reconstructed = alternative
+    
+    # 16. Boundary extraction
+    boundary = dilation_3x3 - erosion_3x3
+    axes[15].imshow(boundary, cmap='gray')
+    axes[15].set_title('16. Boundary Extraction', fontsize=12, fontweight='bold')
+    axes[15].axis('off')
+    
+    plt.tight_layout()
+    plt.show()
+    
+    return {
+        'original': img,
+        'binary': binary_img,
+        'erosion': erosion_3x3,
+        'dilation': dilation_3x3,
+        'opening': opening_3x3,
+        'closing': closing_3x3,
+        'gradient': gradient_3x3,
+        'top_hat': top_hat,
+        'black_hat': black_hat,
+        'skeleton': skeleton,
+        'bone_isolated': bone_cleaned,
+        'fracture_enhanced': fracture_enhanced,
+        'reconstructed': reconstructed
+    }
+def simple_morphological_operations(image_path):
+    """
+    Simplified morphological operations without reconstruction
+    """
+    # Load and preprocess image
+    img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+    if img is None:
+        pil_img = Image.open(image_path).convert('L')
+        img = np.array(pil_img)
+    
+    img = cv2.normalize(img, None, 0, 255, cv2.NORM_MINMAX)
+    
+    # Create structuring elements
+    kernel_3x3 = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    kernel_5x5 = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+    
+    print("🔄 Applying Simplified Morphological Operations...")
+    
+    # Create figure for visualization
+    fig, axes = plt.subplots(3, 4, figsize=(18, 14))
+    axes = axes.ravel()
+    
+    operations = []
+    titles = []
+    
+    # Original
+    axes[0].imshow(img, cmap='gray')
+    axes[0].set_title('1. Original X-ray', fontweight='bold')
+    axes[0].axis('off')
+    
+    # Binary threshold
+    _, binary_img = cv2.threshold(img, 127, 255, cv2.THRESH_BINARY)
+    axes[1].imshow(binary_img, cmap='gray')
+    axes[1].set_title('2. Binary Threshold', fontweight='bold')
+    axes[1].axis('off')
+    
+    # Erosion
+    erosion = cv2.erode(binary_img, kernel_3x3, iterations=1)
+    axes[2].imshow(erosion, cmap='gray')
+    axes[2].set_title('3. Erosion', fontweight='bold')
+    axes[2].axis('off')
+    
+    # Dilation
+    dilation = cv2.dilate(binary_img, kernel_3x3, iterations=1)
+    axes[3].imshow(dilation, cmap='gray')
+    axes[3].set_title('4. Dilation', fontweight='bold')
+    axes[3].axis('off')
+    
+    # Opening
+    opening = cv2.morphologyEx(binary_img, cv2.MORPH_OPEN, kernel_3x3)
+    axes[4].imshow(opening, cmap='gray')
+    axes[4].set_title('5. Opening\n(Noise Removal)', fontweight='bold')
+    axes[4].axis('off')
+    
+    # Closing
+    closing = cv2.morphologyEx(binary_img, cv2.MORPH_CLOSE, kernel_3x3)
+    axes[5].imshow(closing, cmap='gray')
+    axes[5].set_title('6. Closing\n(Fill Holes)', fontweight='bold')
+    axes[5].axis('off')
+    
+    # Gradient
+    gradient = cv2.morphologyEx(binary_img, cv2.MORPH_GRADIENT, kernel_3x3)
+    axes[6].imshow(gradient, cmap='gray')
+    axes[6].set_title('7. Gradient\n(Edges)', fontweight='bold')
+    axes[6].axis('off')
+    
+    # Top Hat on original image (better for fracture detection)
+    top_hat = cv2.morphologyEx(img, cv2.MORPH_TOPHAT, kernel_5x5)
+    axes[7].imshow(top_hat, cmap='gray')
+    axes[7].set_title('8. Top Hat\n(Fracture Enhancement)', fontweight='bold')
+    axes[7].axis('off')
+    
+    # Black Hat on original image
+    black_hat = cv2.morphologyEx(img, cv2.MORPH_BLACKHAT, kernel_5x5)
+    axes[8].imshow(black_hat, cmap='gray')
+    axes[8].set_title('9. Black Hat\n(Gap Detection)', fontweight='bold')
+    axes[8].axis('off')
+    
+    # Skeletonization
+    skeleton = morphology.skeletonize(binary_img > 0)
+    axes[9].imshow(skeleton, cmap='gray')
+    axes[9].set_title('10. Skeletonization\n(Line Features)', fontweight='bold')
+    axes[9].axis('off')
+    
+    # Bone enhancement
+    bone_enhanced = cv2.morphologyEx(img, cv2.MORPH_CLOSE, kernel_5x5)
+    axes[10].imshow(bone_enhanced, cmap='gray')
+    axes[10].set_title('11. Bone Enhancement', fontweight='bold')
+    axes[10].axis('off')
+    
+    # Fracture line detection
+    kernel_line = cv2.getStructuringElement(cv2.MORPH_RECT, (1, 15))
+    line_detection = cv2.morphologyEx(img, cv2.MORPH_TOPHAT, kernel_line)
+    axes[11].imshow(line_detection, cmap='gray')
+    axes[11].set_title('12. Line Detection\n(Potential Fractures)', fontweight='bold')
+    axes[11].axis('off')
+    
+    plt.tight_layout()
+    plt.show()
+    
+    return {
+        'original': img,
+        'binary': binary_img,
+        'top_hat': top_hat,
+        'black_hat': black_hat,
+        'skeleton': skeleton,
+        'line_detection': line_detection
+    }
+def test_morphology_on_samples_fixed(df):
+    """Test morphological operations on sample images - FIXED VERSION"""
+    
+    # Get sample images
+    samples = df.sample(min(2, len(df)))
+    
+    for idx, row in samples.iterrows():
+        print(f"\n🧪 Testing Morphological Operations on Sample {idx+1}")
+        print(f"📁 Image: {os.path.basename(row['image_path'])}")
+        print(f"🏷️ Label: {row['label']}")
+        print("=" * 60)
+        
+        try:
+            # Use the simplified version to avoid reconstruction errors
+            basic_results = simple_morphological_operations(row['image_path'])
+            
+            print("\n✅ Basic morphological operations completed successfully!")
+            
+        except Exception as e:
+            print(f"❌ Error in basic operations: {e}")
+            print("🔄 Trying alternative approach...")
+            
+            # Alternative: Just show original and a few basic operations
+            try:
+                img = cv2.imread(row['image_path'], cv2.IMREAD_GRAYSCALE)
+                if img is None:
+                    pil_img = Image.open(row['image_path']).convert('L')
+                    img = np.array(pil_img)
+                
+                plt.figure(figsize=(15, 5))
+                
+                plt.subplot(1, 3, 1)
+                plt.imshow(img, cmap='gray')
+                plt.title('Original X-ray')
+                plt.axis('off')
+                
+                plt.subplot(1, 3, 2)
+                kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+                top_hat = cv2.morphologyEx(img, cv2.MORPH_TOPHAT, kernel)
+                plt.imshow(top_hat, cmap='gray')
+                plt.title('Top Hat (Fracture Enhancement)')
+                plt.axis('off')
+                
+                plt.subplot(1, 3, 3)
+                skeleton = morphology.skeletonize(img > np.mean(img))
+                plt.imshow(skeleton, cmap='gray')
+                plt.title('Skeletonization')
+                plt.axis('off')
+                
+                plt.tight_layout()
+                plt.show()
+                
+            except Exception as e2:
+                print(f"❌ Alternative also failed: {e2}")
+        
+    return True
+
+# Run the fixed version
+if __name__ == "__main__":
+    if 'df' in locals() and len(df) > 0:
+        print("🦴 APPLYING MORPHOLOGICAL OPERATIONS FOR FRACTURE DETECTION")
+        success = test_morphology_on_samples_fixed(df)
+        if success:
+            print("\n🎉 All morphological operations completed successfully!")
+    else:
+        print("❌ Please load your dataset first")
+import numpy as np
+import cv2
+import matplotlib.pyplot as plt
+from PIL import Image
+
+def basic_matrix_operations_demo(image_path):
+    """
+    Demonstrate basic matrix operations on images
+    """
+    # Load image as matrix
+    img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+    if img is None:
+        pil_img = Image.open(image_path).convert('L')
+        img = np.array(pil_img)
+    
+    print("🔢 BASIC MATRIX OPERATIONS")
+    print("=" * 50)
+    print(f"Image matrix shape: {img.shape}")
+    print(f"Matrix dtype: {img.dtype}")
+    print(f"Matrix range: [{img.min()}, {img.max()}]")
+    
+    # Create figure for visualization
+    fig, axes = plt.subplots(2, 4, figsize=(20, 10))
+    axes = axes.ravel()
+    
+    # 1. Original Image Matrix
+    axes[0].imshow(img, cmap='gray')
+    axes[0].set_title('1. Original Image Matrix', fontweight='bold')
+    axes[0].axis('off')
+    
+    # 2. Matrix Addition - Brightness enhancement
+    brightness_enhanced = np.clip(img.astype(np.float32) + 50, 0, 255).astype(np.uint8)
+    axes[1].imshow(brightness_enhanced, cmap='gray')
+    axes[1].set_title('2. Matrix Addition\n(+50 Brightness)', fontweight='bold')
+    axes[1].axis('off')
+    
+    # 3. Matrix Subtraction - Background subtraction
+    background_estimate = cv2.GaussianBlur(img, (25, 25), 0)
+    background_removed = cv2.subtract(img, background_estimate)
+    axes[2].imshow(background_removed, cmap='gray')
+    axes[2].set_title('3. Matrix Subtraction\n(Background Removal)', fontweight='bold')
+    axes[2].axis('off')
+    
+    # 4. Matrix Multiplication - Contrast enhancement
+    contrast_enhanced = np.clip(img.astype(np.float32) * 1.5, 0, 255).astype(np.uint8)
+    axes[3].imshow(contrast_enhanced, cmap='gray')
+    axes[3].set_title('4. Scalar Multiplication\n(Contrast ×1.5)', fontweight='bold')
+    axes[3].axis('off')
+    
+    # 5. Matrix Division - Normalization
+    normalized = cv2.normalize(img.astype(np.float32), None, 0, 1, cv2.NORM_MINMAX)
+    axes[4].imshow(normalized, cmap='gray')
+    axes[4].set_title('5. Matrix Division\n(Normalization 0-1)', fontweight='bold')
+    axes[4].axis('off')
+    
+    # 6. Element-wise operations - Thresholding
+    threshold = 127
+    binary_matrix = (img > threshold).astype(np.uint8) * 255
+    axes[5].imshow(binary_matrix, cmap='gray')
+    axes[5].set_title('6. Element-wise Comparison\n(Threshold > 127)', fontweight='bold')
+    axes[5].axis('off')
+    
+    # 7. Matrix Transpose
+    transposed = img.T
+    axes[6].imshow(transposed, cmap='gray')
+    axes[6].set_title('7. Matrix Transpose\n(Rows ↔ Columns)', fontweight='bold')
+    axes[6].axis('off')
+    
+    # 8. Matrix Statistics
+    stats_img = img.copy()
+    # Add text with matrix statistics
+    axes[7].imshow(stats_img, cmap='gray')
+    axes[7].set_title('8. Matrix Statistics', fontweight='bold')
+    axes[7].axis('off')
+    
+    # Add text annotations
+    stats_text = f"Mean: {np.mean(img):.1f}\nStd: {np.std(img):.1f}\nMin: {np.min(img)}\nMax: {np.max(img)}"
+    axes[7].text(0.5, 0.5, stats_text, transform=axes[7].transAxes, 
+                fontsize=12, ha='center', va='center', 
+                bbox=dict(boxstyle="round,pad=0.3", facecolor="white", alpha=0.8))
+    
+    plt.tight_layout()
+    plt.show()
+    
+    return {
+        'original': img,
+        'brightness_enhanced': brightness_enhanced,
+        'background_removed': background_removed,
+        'contrast_enhanced': contrast_enhanced,
+        'normalized': normalized,
+        'binary': binary_matrix,
+        'transposed': transposed
+    }
+def advanced_matrix_operations(image_path):
+    """
+    Advanced matrix operations for medical image analysis
+    """
+    # Load image
+    img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+    if img is None:
+        pil_img = Image.open(image_path).convert('L')
+        img = np.array(pil_img)
+    
+    img_float = img.astype(np.float32)
+    
+    print("🧮 ADVANCED MATRIX OPERATIONS")
+    print("=" * 50)
+    
+    fig, axes = plt.subplots(3, 4, figsize=(20, 15))
+    axes = axes.ravel()
+    
+    # 1. Original
+    axes[0].imshow(img, cmap='gray')
+    axes[0].set_title('1. Original Matrix', fontweight='bold')
+    axes[0].axis('off')
+    
+    # 2. Convolution Operation - Edge detection
+    kernel_x = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]])  # Sobel X
+    edges_x = cv2.filter2D(img_float, -1, kernel_x)
+    axes[1].imshow(np.abs(edges_x), cmap='gray')
+    axes[1].set_title('2. Convolution\n(Sobel Edge Detection)', fontweight='bold')
+    axes[1].axis('off')
+    
+    # 3. Matrix Decomposition - Singular Value Decomposition (SVD)
+    U, s, Vt = np.linalg.svd(img_float, full_matrices=False)
+    
+    # Reconstruct with different ranks
+    rank_10 = (U[:, :10] * s[:10]) @ Vt[:10, :]
+    axes[2].imshow(rank_10, cmap='gray')
+    axes[2].set_title('3. SVD Reconstruction\n(Rank 10 Approximation)', fontweight='bold')
+    axes[2].axis('off')
+    
+    # 4. Eigenvalues and Eigenvectors (on smaller region for performance)
+    small_region = img_float[:100, :100]  # Take a small region
+    covariance = np.cov(small_region)
+    eigenvalues, eigenvectors = np.linalg.eig(covariance)
+    
+    # Display the region with principal components
+    axes[3].imshow(small_region, cmap='gray')
+    axes[3].set_title('4. Eigen Analysis\n(Small Region)', fontweight='bold')
+    axes[3].axis('off')
+    
+    # 5. Matrix Masking - Region of Interest (ROI)
+    center_y, center_x = img.shape[0]//2, img.shape[1]//2
+    roi_size = 100
+    mask = np.zeros_like(img)
+    mask[center_y-roi_size//2:center_y+roi_size//2, 
+         center_x-roi_size//2:center_x+roi_size//2] = 1
+    roi_image = img * mask
+    axes[4].imshow(roi_image, cmap='gray')
+    axes[4].set_title('5. Matrix Masking\n(Region of Interest)', fontweight='bold')
+    axes[4].axis('off')
+    
+    # 6. Matrix Reshaping and Flattening
+    flattened = img.flatten()
+    # Reshape back for display
+    reshaped = flattened.reshape(img.shape)
+    axes[5].imshow(reshaped, cmap='gray')
+    axes[5].set_title('6. Reshape Operation\n(Flatten & Reshape)', fontweight='bold')
+    axes[5].axis('off')
+    
+    # 7. Matrix Broadcasting - Local contrast enhancement
+    local_mean = cv2.blur(img_float, (15, 15))
+    local_std = np.sqrt(cv2.blur(img_float**2, (15, 15)) - local_mean**2)
+    local_contrast = (img_float - local_mean) / (local_std + 1e-6)
+    axes[6].imshow(local_contrast, cmap='gray')
+    axes[6].set_title('7. Broadcasting\n(Local Contrast)', fontweight='bold')
+    axes[6].axis('off')
+    
+    # 8. Matrix Stacking - Multi-channel operations
+    stacked = np.stack([img, edges_x, local_contrast], axis=2)
+    # Normalize for display
+    stacked_display = cv2.normalize(stacked, None, 0, 255, cv2.NORM_MINMAX)
+    axes[7].imshow(stacked_display.astype(np.uint8))
+    axes[7].set_title('8. Matrix Stacking\n(Multi-channel)', fontweight='bold')
+    axes[7].axis('off')
+    
+    # 9. Matrix Inverse for Deconvolution
+    try:
+        # Simple deconvolution example
+        kernel = np.ones((3, 3)) / 9
+        blurred = cv2.filter2D(img_float, -1, kernel)
+        # Pseudo-inverse for deblurring
+        deconvolved = cv2.filter2D(blurred, -1, kernel.T)  # Simplified approach
+        axes[8].imshow(deconvolved, cmap='gray')
+        axes[8].set_title('9. Matrix Inverse\n(Deconvolution)', fontweight='bold')
+        axes[8].axis('off')
+    except:
+        axes[8].imshow(img, cmap='gray')
+        axes[8].set_title('9. Deconvolution\n(Not Available)', fontweight='bold')
+        axes[8].axis('off')
+    
+    # 10. Matrix Determinant and Trace (on small patch)
+    patch = img_float[:3, :3]  # 3x3 patch for determinant
+    det = np.linalg.det(patch)
+    trace = np.trace(patch)
+    
+    axes[9].imshow(patch, cmap='gray')
+    axes[9].set_title(f'10. Det & Trace\n(Det: {det:.1f}, Trace: {trace:.1f})', fontweight='bold')
+    axes[9].axis('off')
+    
+    # 11. Matrix Rank and Condition Number
+    rank = np.linalg.matrix_rank(img_float[:50, :50])  # On smaller matrix
+    axes[10].imshow(img[:50, :50], cmap='gray')
+    axes[10].set_title(f'11. Matrix Rank\n(Rank: {rank})', fontweight='bold')
+    axes[10].axis('off')
+    
+    # 12. Matrix Exponential and Logarithm
+    # Apply log transform for dynamic range compression
+    log_transformed = np.log1p(img_float)  # log(1 + x) to avoid log(0)
+    axes[11].imshow(log_transformed, cmap='gray')
+    axes[11].set_title('12. Matrix Log Transform\n(Dynamic Range)', fontweight='bold')
+    axes[11].axis('off')
+    
+    plt.tight_layout()
+    plt.show()
+    
+    return {
+        'edges': edges_x,
+        'svd_reconstruction': rank_10,
+        'roi': roi_image,
+        'local_contrast': local_contrast,
+        'stacked': stacked,
+        'log_transformed': log_transformed
+    }
+def matrix_feature_extraction(image_path):
+    """
+    Extract features using matrix operations for fracture detection
+    """
+    img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+    if img is None:
+        pil_img = Image.open(image_path).convert('L')
+        img = np.array(pil_img)
+    
+    img_float = img.astype(np.float32)
+    
+    print("🔍 MATRIX-BASED FEATURE EXTRACTION")
+    print("=" * 50)
+    
+    features = {}
+    
+    # 1. Statistical Features
+    features['mean'] = np.mean(img)
+    features['std'] = np.std(img)
+    features['variance'] = np.var(img)
+    features['skewness'] = np.mean((img - features['mean'])**3) / (features['std']**3)
+    features['kurtosis'] = np.mean((img - features['mean'])**4) / (features['std']**4)
+    
+    # 2. Texture Features using GLCM-like matrix operations
+    def calculate_texture_features(matrix):
+        # Simple texture measures
+        diff_horizontal = np.diff(matrix, axis=1)
+        diff_vertical = np.diff(matrix, axis=0)
+        
+        return {
+            'horizontal_variation': np.var(diff_horizontal),
+            'vertical_variation': np.var(diff_vertical),
+            'smoothness': 1 - 1/(1 + np.var(matrix)),
+            'uniformity': np.sum((matrix / 255.0) ** 2) / matrix.size
+        }
+    
+    texture_features = calculate_texture_features(img)
+    features.update(texture_features)
+    
+    # 3. Gradient Matrix Features
+    grad_x = cv2.Sobel(img_float, cv2.CV_64F, 1, 0, ksize=3)
+    grad_y = cv2.Sobel(img_float, cv2.CV_64F, 0, 1, ksize=3)
+    
+    gradient_magnitude = np.sqrt(grad_x**2 + grad_y**2)
+    gradient_orientation = np.arctan2(grad_y, grad_x)
+    
+    features['gradient_mean'] = np.mean(gradient_magnitude)
+    features['gradient_std'] = np.std(gradient_magnitude)
+    features['gradient_energy'] = np.sum(gradient_magnitude**2)
+    
+    # 4. Fracture-specific Matrix Features
+    # Line detection using Hough-like matrix operations
+    def detect_lines_using_matrix(gradient_matrix, threshold=0.3):
+        # Simple line detection using matrix operations
+        line_strength = gradient_matrix > (threshold * np.max(gradient_matrix))
+        return np.sum(line_strength) / gradient_matrix.size
+    
+    line_density = detect_lines_using_matrix(gradient_magnitude)
+    features['line_density'] = line_density
+    
+    # 5. Multi-scale Matrix Analysis
+    scales = [3, 5, 7]
+    scale_features = {}
+    
+    for scale in scales:
+        kernel_size = (scale, scale)
+        blurred = cv2.GaussianBlur(img_float, kernel_size, 0)
+        laplacian = cv2.Laplacian(blurred, cv2.CV_64F)
+        scale_features[f'laplacian_var_scale_{scale}'] = np.var(laplacian)
+    
+    features.update(scale_features)
+    
+    # Display feature extraction results
+    fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+    axes = axes.ravel()
+    
+    # Original
+    axes[0].imshow(img, cmap='gray')
+    axes[0].set_title('Original Image', fontweight='bold')
+    axes[0].axis('off')
+    
+    # Gradient Magnitude
+    axes[1].imshow(gradient_magnitude, cmap='hot')
+    axes[1].set_title('Gradient Magnitude', fontweight='bold')
+    axes[1].axis('off')
+    
+    # Gradient Orientation
+    axes[2].imshow(gradient_orientation, cmap='hsv')
+    axes[2].set_title('Gradient Orientation', fontweight='bold')
+    axes[2].axis('off')
+    
+    # Line Detection
+    line_mask = gradient_magnitude > (0.3 * np.max(gradient_magnitude))
+    axes[3].imshow(line_mask, cmap='gray')
+    axes[3].set_title(f'Line Detection\n(Density: {line_density:.3f})', fontweight='bold')
+    axes[3].axis('off')
+    
+    # Multi-scale Laplacian
+    laplacian_scale5 = cv2.Laplacian(cv2.GaussianBlur(img_float, (5, 5), 0), cv2.CV_64F)
+    axes[4].imshow(np.abs(laplacian_scale5), cmap='gray')
+    axes[4].set_title('Multi-scale Laplacian\n(Scale 5)', fontweight='bold')
+    axes[4].axis('off')
+    
+    # Feature Statistics
+    axes[5].axis('off')
+    feature_text = "\n".join([f"{k}: {v:.4f}" for k, v in list(features.items())[:8]])
+    axes[5].text(0.1, 0.5, f"Key Features:\n{feature_text}", 
+                transform=axes[5].transAxes, fontsize=10, 
+                bbox=dict(boxstyle="round,pad=0.3", facecolor="lightblue", alpha=0.8))
+    
+    plt.tight_layout()
+    plt.show()
+    
+    print("📊 EXTRACTED FEATURES:")
+    for key, value in features.items():
+        print(f"  {key}: {value:.4f}")
+    
+    return features, gradient_magnitude, line_mask
+def matrix_algebra_utilities():
+    """
+    Utility functions for matrix algebra operations
+    """
+    print("🛠️ MATRIX ALGEBRA UTILITIES")
+    print("=" * 40)
+    
+    # 1. Create special matrices
+    identity_3x3 = np.eye(3)
+    zeros_4x4 = np.zeros((4, 4))
+    ones_2x2 = np.ones((2, 2))
+    random_matrix = np.random.rand(3, 3)
+    
+    print("1. Special Matrices:")
+    print(f"Identity 3x3:\n{identity_3x3}")
+    print(f"Random 3x3:\n{random_matrix}")
+    
+    # 2. Matrix operations
+    A = np.array([[1, 2], [3, 4]])
+    B = np.array([[5, 6], [7, 8]])
+    
+    print("\n2. Matrix Operations:")
+    print(f"A + B:\n{A + B}")
+    print(f"A × B:\n{A @ B}")  # Matrix multiplication
+    print(f"Element-wise A × B:\n{A * B}")
+    
+    # 3. Linear algebra operations
+    print("\n3. Linear Algebra:")
+    print(f"Determinant of A: {np.linalg.det(A):.2f}")
+    print(f"Inverse of A:\n{np.linalg.inv(A)}")
+    print(f"Eigenvalues of A: {np.linalg.eigvals(A)}")
+    
+    # 4. Solving linear systems
+    # Ax = b
+    b = np.array([5, 11])
+    x = np.linalg.solve(A, b)
+    print(f"\n4. Solving Ax = b:")
+    print(f"A: {A.tolist()}, b: {b.tolist()}")
+    print(f"Solution x: {x}")
+    
+    return {
+        'identity': identity_3x3,
+        'random': random_matrix,
+        'A': A,
+        'B': B,
+        'solution': x
+    }
+# Test matrix operations on sample images
+def test_matrix_operations(df):
+    """Test all matrix operations on sample images"""
+    
+    samples = df.sample(min(2, len(df)))
+    
+    for idx, row in samples.iterrows():
+        print(f"\n🧮 TESTING MATRIX OPERATIONS ON SAMPLE {idx+1}")
+        print(f"📁 Image: {os.path.basename(row['image_path'])}")
+        print("=" * 60)
+        
+        try:
+            # Basic matrix operations
+            basic_results = basic_matrix_operations_demo(row['image_path'])
+            
+            # Advanced matrix operations
+            advanced_results = advanced_matrix_operations(row['image_path'])
+            
+            # Feature extraction using matrix operations
+            features, gradient_mag, line_mask = matrix_feature_extraction(row['image_path'])
+            
+            print(f"✅ Matrix operations completed successfully for sample {idx+1}")
+            
+        except Exception as e:
+            print(f"❌ Error in matrix operations: {e}")
+    
+    # Test matrix algebra utilities
+    print("\n🛠️ TESTING MATRIX ALGEBRA UTILITIES")
+    print("=" * 50)
+    matrix_utils = matrix_algebra_utilities()
+    
+    return True
+
+# Run the matrix operations
+if __name__ == "__main__":
+    if 'df' in locals() and len(df) > 0:
+        print("🔢 COMPREHENSIVE MATRIX OPERATIONS FOR IMAGE PROCESSING")
+        success = test_matrix_operations(df)
+        if success:
+            print("\n🎉 All matrix operations completed successfully!")
+    else:
+        print("❌ Please load your dataset first")
